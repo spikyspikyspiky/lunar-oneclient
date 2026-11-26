@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lunarviewer.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "EntityRendererMixin",
+    "FontRendererMixin",
+    "GuiOverlayDebugMixin",
+    "GuiPlayerTabOverlayMixin",
+    "KeyBindingMixin",
+    "LayerArmorBaseMixin",
+    "LayerCapeMixin",
+    "LayerHeldItemMixin",
+    "MinecraftMixin",
+    "ModelPlayerMixin",
+    "NetworkPlayerInfoAccessor",
+    "RenderMixin",
+    "RenderPlayerMixin",
+    "RendererLivingEntityAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

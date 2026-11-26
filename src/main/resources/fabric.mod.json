@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "lunarviewer",
+  "name": "Lunar Cosmetics for OneClient",
+  "version": "${version}",
+  "environment": "client",
+  "description": "Unofficial viewer for Lunar Client player icons, cosmetics and emotes, with your own Locker.",
+  "icon": "assets/lunarviewer/locker/logo.png",
+  "license": "All-Rights-Reserved",
+  "entrypoints": {
+    "client": ["lunarviewer.Viewer"]
+  },
+  "mixins": ["lunarviewer.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.8.9",
+    "oneconfigv1": ">=1.9.0"
+  }
+}
