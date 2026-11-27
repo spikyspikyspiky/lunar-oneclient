@@ -154,7 +154,8 @@ val lunarTests = listOf(
     "EmoteLifecycleTest", "EmoteLifecycleTest timing", "PortabilityTest", "ProtocolTest", "LockerProtocolTest",
     "LunarAudioTest", "LunarSkinsTest", "LockerUiTest", "LunarJamsTest", "GeometryTest", "GekEngineTest",
     "ClassicWingsTest", "OutfitsTest", "AnimationIntegrationTest", "BobjTest", "LunarEmotesTest",
-    "EmoteParticlesTest", "LunarSpraysTest", "ClothCapeTest", "AssetDecodeTest", "PackagedMp3Test",
+    "EmoteParticlesTest", "LunarSpraysTest", "ClothCapeTest", "AssetDecodeTest", "PackagedMp3Test", "AccountWatchTest",
+    "LauncherVersionTest",
 )
 val lunarTest = tasks.register("lunarTest")
 lunarTests.forEachIndexed { i, spec ->

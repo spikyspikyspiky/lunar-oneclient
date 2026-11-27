@@ -40,7 +40,8 @@ final class Locker {
   private static final List<Integer> colors = new ArrayList<>();
   private static Proto outfitTree = new Proto();
   private static int badge, logoColor, plusColor, generation, playRequest;
-  private static boolean connected, loading, mutating, catalogLoading, performed, preparingJam, requestingEmote;
+  private static String loadError;
+  private static boolean synced, connected, loading, mutating, catalogLoading, performed, preparingJam, requestingEmote;
   private static String message = "Connecting to Lunar...";
   private static long retryAt;
 
@@ -71,6 +72,8 @@ final class Locker {
     playRequest++;
     LunarJams.clear();
     connected = false;
+    synced = false;
+    loadError = null;
     loading = false;
     mutating = false;
     performed = false;
@@ -118,8 +121,7 @@ final class Locker {
                           if (epoch != generation) return;
                           loading = false;
                           if (error != null) {
-                            message = "Inventory unavailable; retrying...";
-                            retryAt = System.currentTimeMillis() + 30000;
+                            loadFailed(Backend.describe(error instanceof CompletionException && error.getCause() != null ? error.getCause() : error), null);
                             return;
                           }
                           try {
@@ -166,22 +168,45 @@ final class Locker {
                             for (byte[] raw : c.all(4)) colors.add((int) Proto.parse(raw).num(1));
                             publishSelf();
                             message = "Locker synced";
-                            System.out.println(
-                                "[Lunar viewer] Locker synced: cosmetics="
-                                    + owned.get(Kind.COSMETIC).size()
-                                    + ", emotes="
-                                    + owned.get(Kind.EMOTE).size()
-                                    + ", jams="
-                                    + owned.get(Kind.JAM).size()
-                                    + ", outfits="
-                                    + accountOutfits.size()
-                                    + ", wheel slots="
-                                    + slots.size());
+                            loadError = null;
+                            synced = true;
+                            Viewer.LOG.info(
+                                "Locker loaded for {}: cosmetics={}{}, emotes={}{}, badges={}, jams={},"
+                                    + " outfits={}, wheel slots={}",
+                                Minecraft.getMinecraft().getSession().getUsername(),
+                                owned.get(Kind.COSMETIC).size(),
+                                allOwned.contains(Kind.COSMETIC) ? " (all)" : "",
+                                owned.get(Kind.EMOTE).size(),
+                                allOwned.contains(Kind.EMOTE) ? " (all)" : "",
+                                owned.get(Kind.BADGE).size(),
+                                owned.get(Kind.JAM).size(),
+                                accountOutfits.size(),
+                                slots.size());
                           } catch (Exception malformed) {
-                            message = "Inventory unavailable; retrying...";
-                            retryAt = System.currentTimeMillis() + 30000;
+                            loadFailed("unreadable response (" + Backend.describe(malformed) + ")", malformed);
                           }
                         }));
+  }
+
+  private static void loadFailed(String reason, Exception detail) {
+    message = "Inventory unavailable; retrying...";
+    loadError = reason;
+    retryAt = System.currentTimeMillis() + 30000;
+    if (detail == null) Viewer.LOG.warn("Locker load failed: {}", reason);
+    else Viewer.LOG.warn("Locker load failed: {}", reason, detail);
+  }
+
+  /**
+   * What the Locker should say instead of "you don't own anything" while the inventory isn't known:
+   * signing in, a sign-in failure, loading, or a load failure. Null once the inventory is loaded.
+   */
+  static String problem() {
+    if (!Viewer.backend.connected()) {
+      String failure = Viewer.backend.failure();
+      return failure == null ? "Connecting to Lunar..." : "Couldn't sign in to Lunar: " + failure;
+    }
+    if (loadError != null) return "Couldn't load your Locker: " + loadError;
+    return synced ? null : "Loading your Locker...";
   }
 
   private static void readOwned(Kind kind, Proto response, int field) throws IOException {

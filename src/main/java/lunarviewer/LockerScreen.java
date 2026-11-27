@@ -349,14 +349,28 @@ public final class LockerScreen extends GuiScreen {
       hoverStart = System.nanoTime();
     }
     if (all.isEmpty()) {
-      LockerUi.centered(
-          search.getText().isEmpty()
-              ? "You don't own any " + categoryLabel().toLowerCase() + " yet"
-              : "No matching items",
-          gridX + gridW / 2d,
-          bodyY + bodyH / 2d,
-          12,
-          LockerUi.TEXT);
+      String problem = Locker.problem();
+      if (problem != null) {
+        // "Couldn't sign in to Lunar: <reason>" reads as a heading with the reason below it.
+        int split = problem.indexOf(": ");
+        String heading = split < 0 ? problem : problem.substring(0, split);
+        LockerUi.centered(heading, gridX + gridW / 2d, bodyY + bodyH / 2d - 8, 12, LockerUi.TEXT);
+        if (split >= 0)
+          LockerUi.centered(
+              LockerUi.trim(problem.substring(split + 2), gridW - 16, 9),
+              gridX + gridW / 2d,
+              bodyY + bodyH / 2d + 9,
+              9,
+              LockerUi.MUTED);
+      } else
+        LockerUi.centered(
+            search.getText().isEmpty()
+                ? "You don't own any " + categoryLabel().toLowerCase() + " yet"
+                : "No matching items",
+            gridX + gridW / 2d,
+            bodyY + bodyH / 2d,
+            12,
+            LockerUi.TEXT);
     }
     if (rows > visible) {
       double track = bodyH, thumb = track * visible / rows;
@@ -400,8 +414,15 @@ public final class LockerScreen extends GuiScreen {
           Locker.equipped(item) ? LockerUi.GREEN : LockerUi.MUTED);
       tiles.add(new Tile(item, gridX, yy, gridW, 62, -1));
     }
-    if (all.isEmpty())
-      LockerUi.text("You don't own any Jams...", gridX, bodyY + 30, 12, LockerUi.MUTED);
+    if (all.isEmpty()) {
+      String problem = Locker.problem();
+      LockerUi.text(
+          problem == null ? "You don't own any Jams..." : LockerUi.trim(problem, gridW, 12),
+          gridX,
+          bodyY + 30,
+          12,
+          LockerUi.MUTED);
+    }
   }
 
   private void drawTile(Locker.Item item, int xx, int yy, int ww, int hh, boolean over, int slot) {
@@ -479,7 +500,12 @@ public final class LockerScreen extends GuiScreen {
           yy += 35;
         }
       if (yy == bodyY + 8)
-        LockerUi.centered("Nothing equipped", rx + rw / 2d, bodyY + 18, 8, LockerUi.MUTED);
+        LockerUi.centered(
+            Locker.problem() == null ? "Nothing equipped" : "Not loaded",
+            rx + rw / 2d,
+            bodyY + 18,
+            8,
+            LockerUi.MUTED);
     }
   }
 

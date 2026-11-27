@@ -31,7 +31,7 @@ OneConfig also bundles TwelveMonkeys, and the loader keeps the newer copy.
 | F3 `RenderGameOverlayEvent.Text` | `GuiOverlayDebug.call` RETURN |
 | Reflection with SRG names (`addLayer`, `NetworkPlayerInfo` skin fields) | Mixin accessors |
 | `ClientRegistry` keybinds | OneConfig keybinds (below) |
-| `ClientCommandHandler` | OneConfig annotated command `/lunarviewer` (alias `/lunar`) |
+| `ClientCommandHandler` | Removed. The port has no chat commands (below) |
 
 All 14 mixins use `defaultRequire: 1`, so a missing target fails at load time instead of failing silently.
 
@@ -55,8 +55,7 @@ On the first world join, a OneConfig notification says where the wheel and the L
 
 - **Open Locker: unbound by default.** Lunar uses Right Shift, but in OneClient Right Shift opens OneConfig
   (`oneConfigKeybind`). That is the most-used key in the client, so I didn't take it. The Locker is reachable
-  without a key in three ways: the OneConfig page button, the emote wheel's "Equip Emotes" button, and
-  `/lunarviewer locker`.
+  without a key in two ways: the OneConfig page button and the emote wheel's "Equip Emotes" button.
 - **Emote Wheel: hold B.** This is Lunar's default, so Lunar players already know it. B is unbound in vanilla
   1.8.9. I checked the user's options and OneConfig keybind configs (OneConfig, Keyyyyyyyy, PolyZoom,
   Freelook, PolySprint) and found nothing on B. OneConfig shows conflicts if a user binds something else there.
@@ -68,6 +67,58 @@ On the first world join, a OneConfig notification says where the wheel and the L
   comes from the bind's callback. The code never calls `Keyboard.isKeyDown` with OneConfig codes.
 - The Locker's Settings tab shows the current binds. Clicking one opens this mod's OneConfig page instead of
   running a second rebinding UI.
+
+## No chat commands
+
+The Forge `/lunarviewer` command is gone. Its `locker` and `settings` subcommands duplicated the OneConfig
+button, the wheel and the OneConfig page. The nearby-player listing was a debug aid; the F3 line still
+shows connection status. OneConfig 1.9 also failed to register the command ("Command node ... is null").
+
+## Account switches and failures
+
+OneClient can switch accounts in-game by replacing `Minecraft.getSession()`. Every tick, `Viewer` compares
+the session's player ID with the last one (`AccountWatch`). On a change it calls `Backend.stop()`, which
+closes the socket, drops all received cosmetics, outfits and the Locker, and clears the 60-second retry
+delay, so the next in-world tick signs in as the new account. Saved skins stay; the applied-skin marker
+resets.
+
+The mod logs through SLF4J as "Lunar Cosmetics", which reaches `latest.log`. `System.out` doesn't in
+OneClient. It logs sign-in start, success and failure (account name only), connection close codes and
+reasons, and Locker load counts or failures. While the inventory isn't loaded, `Locker.problem()` gives
+the Locker a status line ("Connecting to Lunar...", "Couldn't sign in to Lunar: <reason>", "Loading your
+Locker...") in place of "You don't own any ... yet".
+
+## Launcher version
+
+The mod signs in as Lunar's launcher, and Lunar's authenticator refuses launcher versions below a minimum
+with HTTP 403. 3.7.17-ow and 3.5.20-ow were refused in November 2026, so the version can't stay hardcoded.
+`LauncherVersion` is the only source for the User-Agent (`Backend.agent()`) and the handshake's launcher
+field. It uses the newest of these sources, compared as dotted numbers and always with the `-ow` suffix:
+
+- **Baked default** (`3.7.40-ow`). Always present.
+- **Local Lunar Client install.** Most users have one. macOS reads `CFBundleShortVersionString` from
+  `Lunar Client.app/Contents/Info.plist` in `/Applications` or `~/Applications`. Windows reads `version`
+  from `package.json` inside `%LOCALAPPDATA%\Programs\lunarclient\resources\app.asar`, and Linux from
+  `/opt/lunarclient/resources/app.asar`. The asar index is a short JSON header, which is simpler than
+  parsing exe version resources. An unreadable install is skipped.
+- **Remote override.** `launcher-version.txt` in the public repo, fetched once per launch from the sign-in
+  thread (3-second timeouts) and cached in `config/lunarviewer/launcher-version.txt`. The cache counts as a
+  source when the fetch fails. Anything that doesn't match `\d+.\d+.\d+(-ow)?` is ignored.
+
+When the version or its source changes, it's logged ("Presenting as Lunar launcher 3.7.40-ow (baked
+default)"). On a 403 the mod refetches the remote file once. If that gives a newer version, it retries.
+Otherwise the Locker shows "Couldn't sign in to Lunar: ... (HTTP 403); the mod may need an update". It
+never guesses version numbers. To fix a 403 for everyone, bump `launcher-version.txt` in the repo.
+
+## Locker text and icons
+
+The Forge Locker rasterized DM Sans once at 40 px and drew it scaled with linear filtering, which looks
+soft on Retina and at most GUI scales. Now `PixelGrid` reads the live modelview, projection and viewport,
+which covers Retina density, GUI scale and the Locker's own scale. `LockerUi.text` rasterizes an atlas at
+the text's real pixel size (cached per weight and size) and snaps each glyph origin to a whole pixel, so
+texels map 1:1 to pixels. Layout still uses the 40 px advances, so widths and positions are unchanged.
+Icons get the same treatment: each PNG is resampled once per pixel size (premultiplied, halving steps)
+and drawn pixel-aligned.
 
 ## Coexisting with OneClient's mods
 
@@ -95,7 +146,8 @@ On the first world join, a OneConfig notification says where the wheel and the L
 
 ## Testing
 
-- `./gradlew lunarTest` runs the Forge viewer's 21 main-method tests on the MCP-named Minecraft classpath.
+- `./gradlew lunarTest` runs the Forge viewer's main-method tests, plus `AccountWatchTest` and pixel-grid
+  checks in `LockerUiTest`, on the MCP-named Minecraft classpath.
   `EmoteLifecycleTest` now drives `Viewer.keyPressed` the way vanilla's `KeyBinding.onTick` does. The Forge
   `TransformTest` and `ArtifactLinkageTest` were dropped, because they tested the coremod and the Forge
   artifact.

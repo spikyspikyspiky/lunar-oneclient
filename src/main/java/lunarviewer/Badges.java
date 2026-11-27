@@ -41,7 +41,7 @@ final class Badges {
             .getDynamicTextureLocation("lunarviewer/badge/" + id, new DynamicTexture(image)), sprite)));
       } catch (Exception failure) {
         requested.remove(id); retry.put(id, System.currentTimeMillis() + 60000);
-        System.err.println("[Lunar viewer] Badge " + id + " unavailable: " + failure.getClass().getSimpleName());
+        Viewer.LOG.warn("Badge " + id + " unavailable: " + failure.getClass().getSimpleName());
       }
     });
   }

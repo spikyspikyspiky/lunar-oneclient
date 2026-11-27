@@ -1,8 +1,13 @@
 package lunarviewer;
 
 import java.awt.*;
+import java.awt.font.FontRenderContext;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
@@ -18,8 +23,13 @@ final class LockerUi {
       MUTED = 0xffb1b3c0,
       ACCENT = 0xff8b78fa,
       GREEN = 0xff00ff65;
-  private static final ResourceLocation[] atlases = new ResourceLocation[2];
+  /** Text top to baseline, as a fraction of the text size (unchanged from the 40 px atlas). */
+  private static final double BASELINE = 0.85;
+  private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
+  private static final Font[] fonts = new Font[2];
   private static final double[][] advances = new double[2][224];
+  private static final Map<Integer, Glyphs> glyphs = new HashMap<>();
+  private static final Map<String, ResourceLocation> icons = new HashMap<>();
   private static ResourceLocation roundMask;
 
   static boolean hit(int mx, int my, int x, int y, int w, int h) {
@@ -104,40 +114,163 @@ final class LockerUi {
     GL11.glVertex2d(right, y);
   }
 
+  /**
+   * Draws a Locker icon. The PNG is resampled once per on-screen pixel size and drawn 1:1 on the
+   * framebuffer's pixel grid, so it stays sharp on Retina and at every GUI scale.
+   */
   static void icon(String name, double x, double y, double size, int tint) {
-    bindSmooth(new ResourceLocation("lunarviewer:locker/" + name + ".png"));
+    PixelGrid grid = PixelGrid.current();
+    int px = grid == null ? 0 : (int) Math.round(size * grid.scale());
+    ResourceLocation texture = px > 0 && px <= 256 ? iconTexture(name, px) : null;
+    if (texture == null) {
+      bindSmooth(new ResourceLocation("lunarviewer:locker/" + name + ".png"));
+      color(tint);
+      GL11.glBegin(GL11.GL_QUADS);
+      quad(x, y, x + size, y + size, 0, 0, 1, 1);
+      GL11.glEnd();
+      return;
+    }
+    bindSmooth(texture);
     color(tint);
+    double left = Math.round(grid.toPixelX(x)), top = Math.round(grid.toPixelY(y));
     GL11.glBegin(GL11.GL_QUADS);
-    quad(x, y, x + size, y + size, 0, 0, 1, 1);
+    quad(
+        grid.toGuiX(left),
+        grid.toGuiY(top),
+        grid.toGuiX(left + px),
+        grid.toGuiY(top + px),
+        0,
+        0,
+        1,
+        1);
     GL11.glEnd();
   }
 
-  private static void font(int weight) {
-    if (atlases[weight] != null) return;
-    BufferedImage image = new BufferedImage(1024, 896, BufferedImage.TYPE_INT_ARGB);
-    Graphics2D g = image.createGraphics();
+  private static ResourceLocation iconTexture(String name, int px) {
+    String key = name + "@" + px;
+    if (icons.containsKey(key)) return icons.get(key);
+    if (icons.size() >= 128) {
+      for (ResourceLocation old : icons.values())
+        if (old != null) Minecraft.getMinecraft().getTextureManager().deleteTexture(old);
+      icons.clear();
+    }
+    ResourceLocation location = null;
+    try (InputStream in =
+        LockerUi.class.getResourceAsStream("/assets/lunarviewer/locker/" + name + ".png")) {
+      if (in != null)
+        location =
+            Minecraft.getMinecraft()
+                .getTextureManager()
+                .getDynamicTextureLocation(
+                    "locker_icon_" + name, new DynamicTexture(resample(ImageIO.read(in), px)));
+    } catch (Exception e) {
+      location = null;
+    }
+    icons.put(key, location);
+    return location;
+  }
+
+  /** Square resample with premultiplied alpha: halving steps, then one final interpolated pass. */
+  static BufferedImage resample(BufferedImage source, int px) {
+    BufferedImage current =
+        new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
+    Graphics2D copy = current.createGraphics();
+    copy.drawImage(source, 0, 0, null);
+    copy.dispose();
+    while (current.getWidth() != px || current.getHeight() != px) {
+      int w = current.getWidth() / 2 >= px ? current.getWidth() / 2 : px;
+      int h = current.getHeight() / 2 >= px ? current.getHeight() / 2 : px;
+      BufferedImage next = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE);
+      Graphics2D g = next.createGraphics();
+      g.setRenderingHint(
+          RenderingHints.KEY_INTERPOLATION,
+          w > current.getWidth()
+              ? RenderingHints.VALUE_INTERPOLATION_BICUBIC
+              : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      g.drawImage(current, 0, 0, w, h, null);
+      g.dispose();
+      current = next;
+    }
+    return current;
+  }
+
+  /** DM Sans at one weight and one pixel size: a 16x14 grid of equal cells for chars 32 to 255. */
+  private static final class Glyphs {
+    final ResourceLocation atlas;
+    final int cellW, cellH, originX, originY;
+
+    Glyphs(ResourceLocation atlas, int cellW, int cellH, int originX, int originY) {
+      this.atlas = atlas;
+      this.cellW = cellW;
+      this.cellH = cellH;
+      this.originX = originX;
+      this.originY = originY;
+    }
+  }
+
+  private static Font baseFont(int weight) {
+    if (fonts[weight] != null) return fonts[weight];
     try (InputStream in =
         LockerUi.class.getResourceAsStream(
             "/assets/lunarviewer/fonts/DMSans-" + (weight == 1 ? "Bold" : "Medium") + ".ttf")) {
-      g.setFont(Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(40f));
+      fonts[weight] = Font.createFont(Font.TRUETYPE_FONT, in);
     } catch (Exception e) {
-      g.setFont(new Font("SansSerif", weight == 1 ? Font.BOLD : Font.PLAIN, 40));
+      fonts[weight] = new Font("SansSerif", weight == 1 ? Font.BOLD : Font.PLAIN, 1);
     }
+    // Layout keeps the original 40 px advances, so text sizes and positions match the old renderer.
+    Font layout = fonts[weight].deriveFont(40f);
+    for (int i = 0; i < 224; i++)
+      advances[weight][i] = layout.getStringBounds(String.valueOf((char) (i + 32)), FRC).getWidth();
+    return fonts[weight];
+  }
+
+  /** Rasterizes (once) the glyph atlas for this weight at an exact pixel size. */
+  private static Glyphs glyphs(int weight, int px) {
+    int key = weight << 16 | px;
+    Glyphs cached = glyphs.get(key);
+    if (cached != null) return cached;
+    if (glyphs.size() >= 48) {
+      for (Glyphs old : glyphs.values())
+        Minecraft.getMinecraft().getTextureManager().deleteTexture(old.atlas);
+      glyphs.clear();
+    }
+    Font font = baseFont(weight).deriveFont((float) px);
+    double left = 0, right = 0, top = 0, bottom = 0;
+    for (int i = 0; i < 224; i++) {
+      Rectangle2D b = font.createGlyphVector(FRC, String.valueOf((char) (i + 32))).getVisualBounds();
+      left = Math.min(left, b.getMinX());
+      right = Math.max(right, b.getMaxX());
+      top = Math.min(top, b.getMinY());
+      bottom = Math.max(bottom, b.getMaxY());
+    }
+    int pad = 2;
+    int originX = pad + (int) Math.ceil(-left), originY = pad + (int) Math.ceil(-top);
+    int cellW = originX + (int) Math.ceil(right) + pad;
+    int cellH = originY + (int) Math.ceil(bottom) + pad;
+    BufferedImage image = new BufferedImage(cellW * 16, cellH * 14, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = image.createGraphics();
+    g.setFont(font);
     g.setRenderingHint(
         RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
     g.setRenderingHint(
         RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+    g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
     g.setColor(Color.WHITE);
-    for (int i = 0; i < 224; i++) {
-      String c = String.valueOf((char) (i + 32));
-      advances[weight][i] = g.getFont().getStringBounds(c, g.getFontRenderContext()).getWidth();
-      g.drawString(c, (i % 16) * 64 + 4, (i / 16) * 64 + 44);
-    }
+    for (int i = 0; i < 224; i++)
+      g.drawString(
+          String.valueOf((char) (i + 32)), (i % 16) * cellW + originX, (i / 16) * cellH + originY);
     g.dispose();
-    atlases[weight] =
-        Minecraft.getMinecraft()
-            .getTextureManager()
-            .getDynamicTextureLocation("locker_font_" + weight, new DynamicTexture(image));
+    Glyphs result =
+        new Glyphs(
+            Minecraft.getMinecraft()
+                .getTextureManager()
+                .getDynamicTextureLocation("locker_font_" + weight + "_" + px, new DynamicTexture(image)),
+            cellW,
+            cellH,
+            originX,
+            originY);
+    glyphs.put(key, result);
+    return result;
   }
 
   static double width(String text, double size) {
@@ -146,36 +279,55 @@ final class LockerUi {
 
   static double width(String text, double size, boolean bold) {
     int weight = bold ? 1 : 0;
-    font(weight);
+    baseFont(weight);
     double w = 0;
-    for (char c : text.toCharArray()) w += advances[weight][c >= 32 && c < 256 ? c - 32 : '?' - 32];
+    for (char c : text.toCharArray()) w += advances[weight][glyph(c)];
     return w * size / 40;
+  }
+
+  private static int glyph(char c) {
+    return c >= 32 && c < 256 ? c - 32 : '?' - 32;
   }
 
   static void text(String text, double x, double y, double size, int tint) {
     text(text, x, y, size, tint, false);
   }
 
+  /**
+   * Draws text with its top at {@code y}. Glyphs come from an atlas rasterized at the text's real
+   * on-screen pixel size, and each glyph origin is snapped to a whole framebuffer pixel, so each
+   * texel covers exactly one pixel. Pen advances use the 40 px layout metrics, so widths match
+   * {@link #width}.
+   */
   static void text(String text, double x, double y, double size, int tint, boolean bold) {
     int weight = bold ? 1 : 0;
-    font(weight);
-    bindSmooth(atlases[weight]);
+    baseFont(weight);
+    PixelGrid grid = PixelGrid.current();
+    if (grid == null) grid = PixelGrid.IDENTITY;
+    double scale = size * grid.scale();
+    int px = (int) Math.round(Math.max(4, Math.min(160, scale)));
+    Glyphs glyphs = glyphs(weight, px);
+    bindSmooth(glyphs.atlas);
     color(tint);
-    double scale = size / 40;
+    // 1 unless the size was clamped; then glyphs stretch to keep the layout size.
+    double stretch = scale / px;
+    double atlasW = glyphs.cellW * 16d, atlasH = glyphs.cellH * 14d;
+    double top = Math.round(grid.toPixelY(y + size * BASELINE)) - glyphs.originY * stretch;
     GL11.glBegin(GL11.GL_QUADS);
     for (char ch : text.toCharArray()) {
-      int i = ch >= 32 && ch < 256 ? ch - 32 : '?' - 32;
-      double u = (i % 16) * 64 / 1024d, v = (i / 16) * 64 / 896d;
+      int i = glyph(ch);
+      double left = Math.round(grid.toPixelX(x)) - glyphs.originX * stretch;
+      double u = (i % 16) * glyphs.cellW / atlasW, v = (i / 16) * glyphs.cellH / atlasH;
       quad(
-          x - 4 * scale,
-          y - 10 * scale,
-          x + 60 * scale,
-          y + 54 * scale,
+          grid.toGuiX(left),
+          grid.toGuiY(top),
+          grid.toGuiX(left + glyphs.cellW * stretch),
+          grid.toGuiY(top + glyphs.cellH * stretch),
           u,
           v,
-          u + 64d / 1024,
-          v + 64d / 896);
-      x += advances[weight][i] * scale;
+          u + glyphs.cellW / atlasW,
+          v + glyphs.cellH / atlasH);
+      x += advances[weight][i] * size / 40;
     }
     GL11.glEnd();
   }

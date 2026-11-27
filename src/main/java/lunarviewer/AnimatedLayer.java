@@ -54,7 +54,7 @@ final class AnimatedLayer implements LayerRenderer<AbstractClientPlayer> {
             instance.context.update((AbstractClientPlayer) entity, layer.renderer.getMainModel(), item, instance.cosmetic, 0);
             instance.companion.tick((AbstractClientPlayer) entity, instance.context.evaluator);
           } catch (RuntimeException failure) {
-            if (layer.reported.add(item.id)) System.err.println("[Lunar viewer] Companion " + item.id + " update failed: " + failure.getClass().getSimpleName());
+            if (layer.reported.add(item.id)) Viewer.LOG.warn("Companion " + item.id + " update failed: " + failure.getClass().getSimpleName());
           }
         }
       }
@@ -115,7 +115,7 @@ final class AnimatedLayer implements LayerRenderer<AbstractClientPlayer> {
           } finally { OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, oldX, oldY); GL11.glPopAttrib(); }
         }
       } catch (RuntimeException failure) {
-        if (reported.add(item.id)) System.err.println("[Lunar viewer] Animated cosmetic " + item.id + " failed: " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
+        if (reported.add(item.id)) Viewer.LOG.warn("Animated cosmetic " + item.id + " failed: " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
       }
     }
   }

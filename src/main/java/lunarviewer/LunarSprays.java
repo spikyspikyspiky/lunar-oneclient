@@ -47,7 +47,7 @@ public final class LunarSprays {
         catalog.put(d.id, d);
       }
     } catch (Exception e) {
-      System.err.println("[LunarViewer] Spray catalog: " + e.getClass().getSimpleName());
+      Viewer.LOG.warn("Spray catalog: " + e.getClass().getSimpleName());
     }
   }
 
@@ -195,7 +195,7 @@ public final class LunarSprays {
                                     "lunar_spray_" + d.id, new DynamicTexture(image))));
           } catch (Exception e) {
             requested.remove(d.id);
-            System.err.println("[LunarViewer] Spray " + d.id + ": " + e.getClass().getSimpleName());
+            Viewer.LOG.warn("Spray " + d.id + ": " + e.getClass().getSimpleName());
           }
         });
   }

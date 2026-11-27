@@ -55,7 +55,7 @@ final class AssetFiles {
     }
     HttpURLConnection connection = (HttpURLConnection)
         new URL("https://textures.lunarclientcdn.com/file/" + hash).openConnection();
-    connection.setRequestProperty("User-Agent", Backend.AGENT);
+    connection.setRequestProperty("User-Agent", Backend.agent());
     connection.setConnectTimeout(10000);
     connection.setReadTimeout(10000);
     connection.setInstanceFollowRedirects(false);

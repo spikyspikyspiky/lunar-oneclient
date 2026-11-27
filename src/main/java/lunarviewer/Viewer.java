@@ -7,8 +7,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.Entity;
-import org.polyfrost.oneconfig.api.commands.v1.CommandManager;
+import net.minecraft.util.Session;
 import org.polyfrost.oneconfig.api.notifications.v1.Notifications;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Fabric entrypoint and shared state. Game events arrive through the mixins in
@@ -16,6 +18,8 @@ import org.polyfrost.oneconfig.api.notifications.v1.Notifications;
  */
 public final class Viewer implements ClientModInitializer {
   public static final String VERSION = "0.1.0";
+  /** Goes to the game log (latest.log); System.out does not reach it in OneClient. */
+  static final Logger LOG = LoggerFactory.getLogger("Lunar Cosmetics");
   static final Backend backend = new Backend();
   static final Map<UUID, Badges.Logo> logos = new ConcurrentHashMap<>();
   static final Map<UUID, List<Equipped>> cosmetics = new ConcurrentHashMap<>();
@@ -23,12 +27,11 @@ public final class Viewer implements ClientModInitializer {
   static final Map<UUID, Outfits> outfits = new ConcurrentHashMap<>();
   static volatile int ticks;
   private static boolean inWorld;
+  private static final AccountWatch account = new AccountWatch();
 
   @Override
   public void onInitializeClient() {
     LunarConfig.INSTANCE.preload();
-    // OneConfig 1.9.x logs a harmless "Command node ... is null" warning for commands with aliases.
-    CommandManager.register(new ViewerCommand());
     Assets.loadCatalog();
     LunarSprays.initialize();
   }
@@ -41,6 +44,7 @@ public final class Viewer implements ClientModInitializer {
   /** End of {@code Minecraft.runTick}. */
   public static void tick() {
     ticks++;
+    checkAccount();
     LunarAudio.tick();
     LunarEmotes.tick();
     Locker.tick();
@@ -77,6 +81,19 @@ public final class Viewer implements ClientModInitializer {
     radio.retainAll(ids);
     Assets.dropUnused();
     backend.tick(ids);
+  }
+
+  /**
+   * OneClient can switch accounts in-game by replacing the session. Everything received for the
+   * old account (connection, Locker, outfits, skin) is dropped and the new one signs in.
+   */
+  private static void checkAccount() {
+    Session session = Minecraft.getMinecraft().getSession();
+    String id = session == null ? null : session.getPlayerID();
+    if (!account.changed(id)) return;
+    LOG.info("Minecraft account changed to {}; reconnecting to Lunar", session == null ? "none" : session.getUsername());
+    backend.stop();
+    LunarSkins.accountChanged();
   }
 
   /** One-time OneConfig toast on first world join explaining where things are. */

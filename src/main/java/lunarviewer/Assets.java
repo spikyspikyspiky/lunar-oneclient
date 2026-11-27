@@ -76,7 +76,7 @@ final class Assets {
       ImageIO.scanForPlugins();
       Badges.initialize();
     } catch (Exception e) {
-      System.err.println("[Lunar viewer] Cosmetic catalog unavailable");
+      Viewer.LOG.warn("Cosmetic catalog unavailable");
     }
   }
 
@@ -174,8 +174,8 @@ final class Assets {
           } catch (Exception failure) {
             retryAt.put(id, System.currentTimeMillis() + 60000);
             requested.remove(id);
-            System.err.println(
-                "[Lunar viewer] Asset "
+            Viewer.LOG.warn(
+                "Asset "
                     + id
                     + " unavailable ("
                     + failure.getClass().getSimpleName()

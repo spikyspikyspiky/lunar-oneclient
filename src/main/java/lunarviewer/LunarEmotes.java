@@ -102,7 +102,7 @@ final class LunarEmotes {
         java.net.URI uri = new java.net.URI(soundtrack);
         String host = uri.getHost();
         if (host != null && host.matches("[A-Za-z0-9.-]{1,253}"))
-          System.out.println("[Lunar viewer] Emote " + id + " soundtrack host: " + host);
+          Viewer.LOG.info("Emote " + id + " soundtrack host: " + host);
       } catch (java.net.URISyntaxException ignored) { }
     }
     if (id <= 0) return;
@@ -188,7 +188,7 @@ final class LunarEmotes {
     try { EmoteEffects.renderDetached(partial, LunarEmotes::texture); }
     catch (RuntimeException error) {
       EmoteEffects.clearDetached();
-      System.err.println("[Lunar viewer] Detached emote effect failed: " + error.getClass().getSimpleName());
+      Viewer.LOG.warn("Detached emote effect failed: " + error.getClass().getSimpleName());
     }
   }
 
@@ -267,17 +267,17 @@ final class LunarEmotes {
                       new EmoteParticles.Scheme(
                           AssetFiles.json("lunar:particles/schemes/" + name + ".particle.json")));
                 } catch (Exception error) {
-                  System.err.println("[LunarViewer] Particle scheme unavailable: " + name);
+                  Viewer.LOG.warn("Particle scheme unavailable: " + name);
                 }
               effects = loaded;
             } catch (Exception error) {
-              System.err.println(
-                  "[LunarViewer] Emote effect catalog unavailable: "
+              Viewer.LOG.warn(
+                  "Emote effect catalog unavailable: "
                       + error.getClass().getSimpleName());
             }
           } catch (Exception error) {
-            System.err.println(
-                "[LunarViewer] Emote asset load failed: "
+            Viewer.LOG.warn(
+                "Emote asset load failed: "
                     + error.getClass().getSimpleName()
                     + ": "
                     + error.getMessage());
@@ -318,7 +318,7 @@ final class LunarEmotes {
                                       "lunarviewer/emote/" + resource.hashCode(),
                                       new DynamicTexture(image))));
             } catch (Exception error) {
-              System.err.println("[LunarViewer] Emote prop texture failed: " + resource);
+              Viewer.LOG.warn("Emote prop texture failed: " + resource);
             }
           });
     return null;

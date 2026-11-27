@@ -14,10 +14,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Session;
 import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
+import org.slf4j.Logger;
 
 /** Cosmetic subscriptions and explicit Locker actions. Credentials never enter logs or disk. */
 final class Backend {
-  static final String AGENT = "Lunar Client Launcher v3.7.17-ow";
+  private static final Logger LOG = Viewer.LOG;
+  /** The launcher User-Agent; the version comes from {@link LauncherVersion}. */
+  static String agent() {
+    return "Lunar Client Launcher v" + LauncherVersion.current();
+  }
+
   private final String installationId = UUID.randomUUID().toString();
   private static final ExecutorService musicWorker =
       Executors.newSingleThreadExecutor(
@@ -35,9 +41,15 @@ final class Backend {
   private volatile boolean connecting;
   private volatile long retryAt;
   private volatile String status = "Waiting for a world";
+  /** Short reason the last sign-in or connection failed; null once connected or reset. */
+  private volatile String failure;
 
   String status() {
     return status;
+  }
+
+  String failure() {
+    return failure;
   }
 
   void tick(Set<UUID> players) {
@@ -111,9 +123,12 @@ final class Backend {
     return w.build();
   }
 
+  /** Drops the connection and all received data; the next tick reconnects without waiting. */
   void stop() {
     generation++;
     connecting = false;
+    retryAt = 0;
+    failure = null;
     Socket s = socket;
     socket = null;
     if (s != null) s.close();
@@ -126,8 +141,10 @@ final class Backend {
     status = "Waiting for a world";
   }
 
+  /** Disconnects and retries in 60 seconds. {@code reason} is short and shown in the Locker. */
   private void fail(String reason) {
-    status = reason;
+    failure = reason;
+    status = reason + "; retry in 60 seconds";
     retryAt = System.currentTimeMillis() + 60000;
     Socket s = socket;
     socket = null;
@@ -163,7 +180,7 @@ final class Backend {
       return
           Proto.write()
               .bytes(1, Proto.write().bytes(1, who).number(2, 2).text(3, jwt).build())
-              .bytes(2, Proto.write().text(1, "3.7.17-ow").build())
+              .bytes(2, Proto.write().text(1, LauncherVersion.current()).build())
               .text(3, installationId)
               .text(5, System.getProperty("os.name"))
               .text(6, System.getProperty("os.arch"))
@@ -177,13 +194,29 @@ final class Backend {
       UUID id = session.getProfile().getId();
       if (id == null) throw new IOException("No authenticated profile");
       status = "Authenticating";
-      String jwt = authenticate(session, "LAUNCHER_BADLION_AUTHENTICATE", epoch);
+      LOG.info("Signing in to Lunar as {}", session.getUsername());
+      LauncherVersion.refresh(false);
+      String jwt;
+      try {
+        jwt = authenticate(session, "LAUNCHER_BADLION_AUTHENTICATE", epoch);
+      } catch (Rejected rejected) {
+        // Lunar raised its minimum launcher version. A newer remote override may fix it; else say so.
+        if (!LauncherVersion.refresh(true)) throw rejected.withUpdateHint();
+        try {
+          jwt = authenticate(session, "LAUNCHER_BADLION_AUTHENTICATE", epoch);
+        } catch (Rejected again) {
+          throw again.withUpdateHint();
+        }
+      }
+      LOG.info("Signed in to Lunar as {}", session.getUsername());
       final byte[] handshake = gameHandshake(session, jwt);
       Socket ws =
           new Socket("wss://websocket.lunarclientprod.com/game") {
             public void onOpen(ServerHandshake h) {
               send(handshake);
               status = "Connected";
+              failure = null;
+              LOG.info("Connected to Lunar as {}", session.getUsername());
             }
 
             public void onMessage(ByteBuffer b) {
@@ -214,16 +247,25 @@ final class Backend {
                     LunarSprays.remove(push.msg(2));
                 }
               } catch (Exception e) {
+                LOG.warn("Invalid Lunar message: {}", describe(e));
                 fail("Invalid backend response");
               }
             }
 
             public void onClose(int code, String reason, boolean remote) {
-              if (socket == this) fail("Disconnected (" + code + "); retry in 60 seconds");
+              if (socket != this) return;
+              LOG.warn(
+                  "Lunar connection closed by {} ({}{})",
+                  remote ? "server" : "client",
+                  code,
+                  reason == null || reason.isEmpty() ? "" : ": " + reason);
+              fail(closeReason("Lunar", code, reason));
             }
 
             public void onError(Exception e) {
-              if (socket == this) fail("Backend connection failed; retry in 60 seconds");
+              if (socket != this) return;
+              LOG.warn("Lunar connection error: {}", describe(e));
+              fail("connection failed (" + describe(e) + ")");
             }
           };
       if (epoch != generation) return;
@@ -232,11 +274,10 @@ final class Backend {
       ws.setConnectionLostTimeout(30);
       ws.connect();
     } catch (Exception e) {
-      if (epoch == generation)
-        fail(
-            "Authentication unavailable ("
-                + e.getClass().getSimpleName()
-                + "); retry in 60 seconds");
+      if (epoch == generation) {
+        LOG.warn("Lunar sign-in failed for {}: {}", session.getUsername(), describe(e));
+        fail(describe(e));
+      }
     } finally {
       if (epoch == generation) connecting = false;
     }
@@ -299,18 +340,21 @@ final class Backend {
               }
             } catch (Exception e) {
               token.completeExceptionally(
-                  new IOException("Authentication failed: " + e.getClass().getSimpleName()));
+                  new IOException("Authentication failed: " + describe(e), e));
               close();
             }
           }
 
           public void onClose(int c, String reason, boolean remote) {
-            if (!token.isDone())
-              token.completeExceptionally(new IOException("Authenticator closed (" + c + ")"));
+            if (token.isDone()) return;
+            String message = closeReason("Lunar's authenticator", c, reason);
+            token.completeExceptionally(
+                httpStatus(reason) == 403 ? new Rejected(message) : new IOException(message));
           }
 
           public void onError(Exception e) {
-            token.completeExceptionally(new IOException("Authenticator connection failed"));
+            token.completeExceptionally(
+                new IOException("Lunar authenticator unreachable: " + describe(e)));
           }
         };
     auth.addHeader("X-Initiator", purpose);
@@ -319,6 +363,10 @@ final class Backend {
     try {
       auth.connect();
       jwt = token.get(30, TimeUnit.SECONDS);
+    } catch (ExecutionException wrapped) {
+      throw wrapped.getCause() instanceof Exception cause ? cause : wrapped;
+    } catch (TimeoutException slow) {
+      throw new IOException("Lunar authenticator timed out");
     } finally {
       auth.close();
     }
@@ -344,7 +392,7 @@ final class Backend {
             connection.setDoOutput(true);
             connection.setRequestProperty("Authorization", auth);
             connection.setRequestProperty("Content-Type", "application/json");
-            connection.setRequestProperty("User-Agent", AGENT);
+            connection.setRequestProperty("User-Agent", agent());
             connection.setRequestProperty("x-installation-id", installationId);
             try {
               byte[] body =
@@ -377,6 +425,46 @@ final class Backend {
           }
         },
         musicWorker);
+  }
+
+  /**
+   * A short, user-facing description of a failure. Exception messages here come from Mojang's
+   * session service, the websocket library or this class; none of them contain credentials.
+   */
+  static String describe(Throwable e) {
+    String message = e.getMessage();
+    if (message == null || message.isEmpty()) return e.getClass().getSimpleName();
+    message = message.replaceAll("\\s+", " ").trim();
+    return message.length() > 120 ? message.substring(0, 117) + "..." : message;
+  }
+
+  /**
+   * Describes a websocket close. A rejected upgrade (Java-WebSocket reports it as close 1002 with
+   * "Invalid status code received: 403 ...") reads as "refused the connection (HTTP 403)".
+   */
+  static String closeReason(String who, int code, String reason) {
+    int http = httpStatus(reason);
+    if (http > 0) return who + " refused the connection (HTTP " + http + ")";
+    return who + " closed the connection (" + code + (reason == null || reason.isEmpty() ? "" : ", " + reason) + ")";
+  }
+
+  /** The HTTP status of a rejected websocket upgrade from its close reason, or -1. */
+  static int httpStatus(String reason) {
+    java.util.regex.Matcher http =
+        java.util.regex.Pattern.compile("Invalid status code received: (\\d{3})")
+            .matcher(reason == null ? "" : reason);
+    return http.find() ? Integer.parseInt(http.group(1)) : -1;
+  }
+
+  /** The authenticator refused the upgrade with HTTP 403: usually a launcher version below Lunar's minimum. */
+  private static final class Rejected extends IOException {
+    Rejected(String message) {
+      super(message);
+    }
+
+    IOException withUpdateHint() {
+      return new IOException(getMessage() + "; the mod may need an update");
+    }
   }
 
   String installationId() {
@@ -430,7 +518,7 @@ final class Backend {
 
     private static Map<String, String> headers() {
       Map<String, String> h = new HashMap<>();
-      h.put("User-Agent", AGENT);
+      h.put("User-Agent", agent());
       h.put("Accept", "application/x-protobuf");
       return h;
     }

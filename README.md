@@ -16,10 +16,17 @@ icons, cosmetics and emotes, and lets you manage your own Lunar Locker. It is a 
 - **Hold B** for the emote wheel. Point at an emote and release to play it. Attack, use, sneak or jump
   cancels your emote.
 - **Locker.** Use the **Open Locker** button on the Lunar Cosmetics page in OneConfig (Right Shift, then
-  Mods), the "Equip Emotes" button on the wheel, or `/lunarviewer locker`. The Locker has no default key,
-  because Right Shift opens OneConfig. You can bind one on the page's Keybinds tab.
+  Mods) or the "Equip Emotes" button on the wheel. The Locker has no default key, because Right Shift
+  opens OneConfig. You can bind one on the page's Keybinds tab.
 - The Lunar Cosmetics page also has display toggles, emote and jam volume, and emote slot keys.
-- `/lunarviewer` lists the cosmetics received for nearby players. F3 shows the connection status.
+- The mod adds no chat commands. F3 shows the connection status.
+- If the Locker can't sign in or load, it says why (for example "Couldn't sign in to Lunar: ...") instead
+  of showing an empty inventory. Sign-in, Locker loads and disconnects are logged to the game log
+  (`logs/latest.log`) under "Lunar Cosmetics". Account names appear there; tokens never do.
+- Switching accounts in OneClient while the game runs signs the mod in again as the new account.
+- If Lunar raises the launcher version it accepts, sign-in fails with HTTP 403. The mod then checks
+  `launcher-version.txt` in this repo once more and retries. If that doesn't help, the Locker says
+  the mod may need an update.
 
 The Locker works on your own Lunar account. Equipping cosmetics, editing emote slots, playing emotes and
 applying skins can change your account, and other players can see the result.
@@ -29,7 +36,8 @@ applying skins can change your account, and other players can see the result.
 The mod signs in with the Minecraft session of whoever runs it, through the official Minecraft session
 service. It sends that account's UUID, name and a sign-in proof to Lunar. Tokens stay in memory. It
 subscribes to nearby players' IDs to get their cosmetics, so using it can mark your account as connected to
-Lunar. Assets download from Lunar's CDN into `config/lunarviewer/assets`. Saved skins also live under
+Lunar. Assets download from Lunar's CDN into `config/lunarviewer/assets`. Once per launch it also fetches `launcher-version.txt` from this project's GitHub repo
+(no account data) and caches it in `config/lunarviewer`. Saved skins also live under
 `config/lunarviewer`. The mod has no telemetry of its own.
 
 This project is not affiliated with or endorsed by Lunar Client or Polyfrost. Lunar names and UI assets

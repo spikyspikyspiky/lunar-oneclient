@@ -51,6 +51,13 @@ final class LunarSkins {
     return message;
   }
 
+  /** Forgets the applied skin and status after an in-game account switch; saved skins stay. */
+  static void accountChanged() {
+    applied = "";
+    appliedAccount = null;
+    message = "";
+  }
+
   static String applied() {
     return Objects.equals(
             appliedAccount, Minecraft.getMinecraft().getSession().getProfile().getId())
@@ -369,7 +376,7 @@ final class LunarSkins {
     connection.setConnectTimeout(10000);
     connection.setReadTimeout(10000);
     connection.setInstanceFollowRedirects(false);
-    connection.setRequestProperty("User-Agent", Backend.AGENT);
+    connection.setRequestProperty("User-Agent", Backend.agent());
     if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
     try {
       if (body != null) {

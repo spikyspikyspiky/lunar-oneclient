@@ -294,7 +294,7 @@ final class LunarAudio {
     connection.setConnectTimeout(10000);
     connection.setReadTimeout(10000);
     connection.setInstanceFollowRedirects(false);
-    connection.setRequestProperty("User-Agent", Backend.AGENT);
+    connection.setRequestProperty("User-Agent", Backend.agent());
     try (InputStream in = connection.getInputStream()) {
       if (connection.getResponseCode() != 200) throw new IOException("Music download failed");
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -328,6 +328,6 @@ final class LunarAudio {
   }
 
   private static void report(String message) {
-    if (onceReported.add(message)) System.err.println("[Lunar viewer] " + message);
+    if (onceReported.add(message)) Viewer.LOG.warn("" + message);
   }
 }
