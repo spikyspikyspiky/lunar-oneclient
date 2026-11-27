@@ -3,9 +3,6 @@ package lunarviewer;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
@@ -17,20 +14,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.minecraft.client.Minecraft;
 
 /**
  * The Lunar launcher version the mod presents as, in the User-Agent and the game handshake. Lunar's
- * authenticator refuses launchers below a minimum version (HTTP 403), so this uses the newest of a
- * baked default, the locally installed Lunar Client and a remote override file.
- *
- * <p>{@link #current()} never touches the network. {@link Backend} calls {@link #refresh} on its
- * sign-in thread: once per launch, and again with {@code force} after a 403.
+ * authenticator refuses launchers below a minimum version (HTTP 403), so this uses the newer of a
+ * baked default and the locally installed Lunar Client, which keeps itself updated. Local files only.
  */
 final class LauncherVersion {
   static final String BAKED = "3.7.40-ow";
-  static final String REMOTE_URL =
-      "https://raw.githubusercontent.com/spikyspikyspiky/lunar-oneclient/main/launcher-version.txt";
   /** {@code major.minor.patch} with an optional {@code -ow}; components are capped so they fit an int. */
   private static final Pattern FORMAT = Pattern.compile("(\\d{1,9})\\.(\\d{1,9})\\.(\\d{1,9})(-ow)?");
   private static final Pattern PLIST =
@@ -40,9 +31,8 @@ final class LauncherVersion {
   record Candidate(String version, String source) {}
 
   private static volatile Candidate current;
-  private static boolean fetched;
 
-  /** The version to present, e.g. {@code 3.7.40-ow}. The first call reads local files only. */
+  /** The version to present, e.g. {@code 3.7.40-ow}. Picked once, on first use. */
   static String current() {
     Candidate c = current;
     if (c == null)
@@ -50,22 +40,6 @@ final class LauncherVersion {
         if ((c = current) == null) current = c = log(pick(offline()));
       }
     return c.version();
-  }
-
-  /**
-   * Fetches the remote override (once per launch unless {@code force}) and re-picks. Returns true if
-   * the version went up. Blocks for up to a few seconds; call it off the render thread.
-   */
-  static synchronized boolean refresh(boolean force) {
-    current();
-    if (fetched && !force) return false;
-    fetched = true;
-    Candidate remote = fetchRemote();
-    if (remote == null) return false;
-    Candidate before = current, after = pick(List.of(before, remote));
-    if (after == before) return false;
-    current = log(after);
-    return true;
   }
 
   /** Validates a version and gives it the {@code -ow} suffix; null if it isn't one. */
@@ -99,12 +73,6 @@ final class LauncherVersion {
     list.add(new Candidate(BAKED, "baked default"));
     String installed = normalize(installed());
     if (installed != null) list.add(new Candidate(installed, "Lunar Client install"));
-    String cached = null;
-    try {
-      cached = normalize(Files.readString(cacheFile()));
-    } catch (Exception ignored) {
-    }
-    if (cached != null) list.add(new Candidate(cached, "cached remote override"));
     return list;
   }
 
@@ -167,38 +135,6 @@ final class LauncherVersion {
     return new JsonParser()
         .parse(new String(bytes.array(), StandardCharsets.UTF_8))
         .getAsJsonObject();
-  }
-
-  /** The remote override, cached on success; null on any failure. */
-  private static Candidate fetchRemote() {
-    try {
-      HttpURLConnection connection = (HttpURLConnection) new URL(REMOTE_URL).openConnection();
-      connection.setConnectTimeout(3000);
-      connection.setReadTimeout(3000);
-      connection.setInstanceFollowRedirects(false);
-      try {
-        if (connection.getResponseCode() != 200) return null;
-        String version;
-        try (InputStream in = connection.getInputStream()) {
-          version = normalize(new String(in.readNBytes(64), StandardCharsets.US_ASCII));
-        }
-        if (version == null) return null;
-        try {
-          Files.createDirectories(cacheFile().getParent());
-          Files.writeString(cacheFile(), version);
-        } catch (Exception ignored) {
-        }
-        return new Candidate(version, "remote override");
-      } finally {
-        connection.disconnect();
-      }
-    } catch (Exception ignored) {
-      return null;
-    }
-  }
-
-  private static Path cacheFile() {
-    return Minecraft.getMinecraft().mcDataDir.toPath().resolve("config/lunarviewer/launcher-version.txt");
   }
 
   private static Candidate log(Candidate c) {

@@ -22,10 +22,10 @@ public final class LauncherVersionTest {
 
     Candidate baked = new Candidate("3.7.40-ow", "baked");
     Candidate local = new Candidate("3.7.39-ow", "local");
-    Candidate remote = new Candidate("3.8.0-ow", "remote");
+    Candidate newer = new Candidate("3.8.0-ow", "newer install");
     check(LauncherVersion.pick(List.of(baked)) == baked, "baked alone");
     check(LauncherVersion.pick(List.of(baked, local)) == baked, "older install is ignored");
-    check(LauncherVersion.pick(List.of(baked, local, remote)) == remote, "newest wins");
+    check(LauncherVersion.pick(List.of(baked, newer)) == newer, "newer install wins");
     check(LauncherVersion.pick(List.of(baked, new Candidate("3.7.40-ow", "tie"))) == baked, "earlier wins a tie");
 
     Path asar = Files.createTempFile("lunar", ".asar");
