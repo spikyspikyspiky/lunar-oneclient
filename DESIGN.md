@@ -93,7 +93,7 @@ Locker...") in place of "You don't own any ... yet".
 The mod signs in as Lunar's launcher, and Lunar's authenticator refuses launcher versions below a minimum
 with HTTP 403. 3.7.17-ow and 3.5.20-ow were refused in November 2026, so the version can't stay hardcoded.
 `LauncherVersion` is the only source for the User-Agent (`Backend.agent()`) and the handshake's launcher
-field. It uses the newer of these two sources, compared as dotted numbers and always with the `-ow` suffix:
+field. It uses the newest of these three sources, compared as dotted numbers and always with the `-ow` suffix:
 
 - **Baked default** (`3.7.40-ow`). Always present.
 - **Local Lunar Client install.** Most users have one. macOS reads `CFBundleShortVersionString` from
@@ -102,10 +102,17 @@ field. It uses the newer of these two sources, compared as dotted numbers and al
   `/opt/lunarclient/resources/app.asar`. The asar index is a short JSON header, which is simpler than
   parsing exe version resources. An unreadable install is skipped.
 
+- **Lunar's release feed.** Once per launch, on the sign-in thread, the mod asks the website's download
+  link (`api.lunarclientprod.com/site/download?os=macos`) where it redirects, without following it. The
+  target is an installer inside the current release folder, whose path changes between builds, so nothing
+  rotating is hardcoded. It reads `version:` from that folder's `latest-ow.yml`, the launcher's own update
+  feed, or else the version in the installer's file name. 3-second timeouts; any failure keeps the local
+  choice. It sends no account data.
+
 When the version or its source changes, it's logged ("Presenting as Lunar launcher 3.7.40-ow (baked
-default)"). The mod makes no network request for this. On a 403 the Locker shows "Couldn't sign in to
-Lunar: ... (HTTP 403); the mod may need an update". Updating Lunar Client fixes it for users who have it
-installed; otherwise bump the baked default and release a new jar. It never guesses version numbers.
+default)"). On a 403 the Locker shows "Couldn't sign in to
+Lunar: ... (HTTP 403); the mod may need an update". That only happens if every source is behind
+Lunar's minimum, so bump the baked default and release a new jar. It never guesses version numbers.
 
 ## Locker text and icons
 

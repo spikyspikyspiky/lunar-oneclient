@@ -28,6 +28,13 @@ public final class LauncherVersionTest {
     check(LauncherVersion.pick(List.of(baked, newer)) == newer, "newer install wins");
     check(LauncherVersion.pick(List.of(baked, new Candidate("3.7.40-ow", "tie"))) == baked, "earlier wins a tie");
 
+    check("3.8.2-ow".equals(LauncherVersion.feedVersion("version: 3.8.2-ow\nfiles:\n  - url: x\n")), "feed version line");
+    check("3.8.2-ow".equals(LauncherVersion.feedVersion("version: '3.8.2-ow'\n")), "quoted feed version");
+    check(LauncherVersion.feedVersion("files:\n  version: 1\n") == null, "no version line");
+    check("3.8.2-ow".equals(LauncherVersion.fileVersion("Lunar Client v3.8.2-ow-arm64.dmg")), "dmg name");
+    check("3.8.2-ow".equals(LauncherVersion.fileVersion("Lunar Client-3.8.2-ow.AppImage")), "AppImage name");
+    check(LauncherVersion.fileVersion("Download?ExtensionId=abc") == null, "no version in name");
+
     Path asar = Files.createTempFile("lunar", ".asar");
     try {
       Files.write(asar, asar("{\"name\":\"lunarclient\",\"version\":\"3.7.40-ow\"}"));

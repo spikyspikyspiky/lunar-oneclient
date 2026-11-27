@@ -3,6 +3,10 @@ package lunarviewer;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
@@ -17,11 +21,20 @@ import java.util.regex.Pattern;
 
 /**
  * The Lunar launcher version the mod presents as, in the User-Agent and the game handshake. Lunar's
- * authenticator refuses launchers below a minimum version (HTTP 403), so this uses the newer of a
- * baked default and the locally installed Lunar Client, which keeps itself updated. Local files only.
+ * authenticator refuses launchers below a minimum version (HTTP 403), so this uses the newest of a
+ * baked default, the locally installed Lunar Client and Lunar's own release feed.
+ *
+ * <p>{@link #current()} reads local files only. {@link Backend} calls {@link #refresh()} once per
+ * launch on its sign-in thread to check the release feed.
  */
 final class LauncherVersion {
   static final String BAKED = "3.7.40-ow";
+  /** The website's download button; redirects into the current release folder. */
+  static final String DOWNLOAD = "https://api.lunarclientprod.com/site/download?os=macos";
+  private static final Pattern FEED_VERSION =
+      Pattern.compile("(?m)^version:\\s*['\"]?(\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}(?:-ow)?)['\"]?\\s*$");
+  private static final Pattern FILE_VERSION = Pattern.compile("(\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}-ow)");
+  private static boolean fetched;
   /** {@code major.minor.patch} with an optional {@code -ow}; components are capped so they fit an int. */
   private static final Pattern FORMAT = Pattern.compile("(\\d{1,9})\\.(\\d{1,9})\\.(\\d{1,9})(-ow)?");
   private static final Pattern PLIST =
@@ -40,6 +53,84 @@ final class LauncherVersion {
         if ((c = current) == null) current = c = log(pick(offline()));
       }
     return c.version();
+  }
+
+  /**
+   * Checks Lunar's release feed once per launch and re-picks. Blocks for a few seconds at most; call it
+   * off the render thread. Any failure keeps the local choice.
+   */
+  static synchronized void refresh() {
+    current();
+    if (fetched) return;
+    fetched = true;
+    String latest = normalize(latestRelease());
+    if (latest == null) return;
+    Candidate after = pick(List.of(current, new Candidate(latest, "Lunar release feed")));
+    if (after != current) current = log(after);
+  }
+
+  /**
+   * The latest launcher release, or null. The download link redirects to an installer inside the current
+   * release folder (whose path changes between builds); that folder's {@code latest-ow.yml} is the
+   * launcher's own update feed. Falls back to the version in the installer's file name.
+   */
+  private static String latestRelease() {
+    try {
+      String location = redirectTarget(DOWNLOAD);
+      if (location == null) return null;
+      int slash = location.lastIndexOf('/');
+      URI folder = URI.create(location.substring(0, slash + 1).replace(" ", "%20"));
+      String host = folder.getHost();
+      if (!"https".equals(folder.getScheme()) || host == null || !host.endsWith(".lunarclientprod.com"))
+        return null;
+      String feed = get(folder.resolve("latest-ow.yml").toString());
+      String version = feed == null ? null : feedVersion(feed);
+      return version != null ? version : fileVersion(location.substring(slash + 1));
+    } catch (Exception ignored) {
+      return null;
+    }
+  }
+
+  /** The {@code version:} line of an electron-updater feed, or null. */
+  static String feedVersion(String yml) {
+    Matcher m = FEED_VERSION.matcher(yml);
+    return m.find() ? m.group(1) : null;
+  }
+
+  /** The version in an installer name like {@code Lunar Client v3.8.2-ow-arm64.dmg}, or null. */
+  static String fileVersion(String name) {
+    Matcher m = FILE_VERSION.matcher(name);
+    return m.find() ? m.group(1) : null;
+  }
+
+  private static HttpURLConnection open(String url) throws IOException {
+    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+    connection.setConnectTimeout(3000);
+    connection.setReadTimeout(3000);
+    connection.setInstanceFollowRedirects(false);
+    return connection;
+  }
+
+  private static String redirectTarget(String url) throws IOException {
+    HttpURLConnection connection = open(url);
+    try {
+      int code = connection.getResponseCode();
+      return code / 100 == 3 ? connection.getHeaderField("Location") : null;
+    } finally {
+      connection.disconnect();
+    }
+  }
+
+  private static String get(String url) throws IOException {
+    HttpURLConnection connection = open(url);
+    try {
+      if (connection.getResponseCode() != 200) return null;
+      try (InputStream in = connection.getInputStream()) {
+        return new String(in.readNBytes(4096), StandardCharsets.UTF_8);
+      }
+    } finally {
+      connection.disconnect();
+    }
   }
 
   /** Validates a version and gives it the {@code -ow} suffix; null if it isn't one. */

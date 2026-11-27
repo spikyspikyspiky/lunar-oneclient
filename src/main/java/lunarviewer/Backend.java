@@ -195,11 +195,12 @@ final class Backend {
       if (id == null) throw new IOException("No authenticated profile");
       status = "Authenticating";
       LOG.info("Signing in to Lunar as {}", session.getUsername());
+      LauncherVersion.refresh();
       String jwt;
       try {
         jwt = authenticate(session, "LAUNCHER_BADLION_AUTHENTICATE", epoch);
       } catch (Rejected rejected) {
-        // Lunar raised its minimum launcher version; updating Lunar Client (or the mod) fixes it.
+        // Lunar raised its minimum launcher version past every source we have; the mod needs an update.
         throw rejected.withUpdateHint();
       }
       LOG.info("Signed in to Lunar as {}", session.getUsername());

@@ -24,9 +24,9 @@ icons, cosmetics and emotes, and lets you manage your own Lunar Locker. It is a 
   of showing an empty inventory. Sign-in, Locker loads and disconnects are logged to the game log
   (`logs/latest.log`) under "Lunar Cosmetics". Account names appear there; tokens never do.
 - Switching accounts in OneClient while the game runs signs the mod in again as the new account.
-- The mod presents the newer of its built-in Lunar launcher version and your installed Lunar Client's
-  version. If Lunar raises the version it accepts, sign-in fails with HTTP 403 and the Locker says so;
-  updating Lunar Client or the mod fixes it.
+- The mod presents the newest Lunar launcher version it can find: its built-in one, your installed Lunar
+  Client's, or Lunar's current release (read once per launch from Lunar's own download link and update
+  feed). If sign-in still fails with HTTP 403, the Locker says so and the mod needs an update.
 
 The Locker works on your own Lunar account. Equipping cosmetics, editing emote slots, playing emotes and
 applying skins can change your account, and other players can see the result.
@@ -36,7 +36,8 @@ applying skins can change your account, and other players can see the result.
 The mod signs in with the Minecraft session of whoever runs it, through the official Minecraft session
 service. It sends that account's UUID, name and a sign-in proof to Lunar. Tokens stay in memory. It
 subscribes to nearby players' IDs to get their cosmetics, so using it can mark your account as connected to
-Lunar. Assets download from Lunar's CDN into `config/lunarviewer/assets`. Saved skins also live under
+Lunar. Assets download from Lunar's CDN into `config/lunarviewer/assets`. Once per launch it asks Lunar's
+download link and update feed for the current launcher version (no account data). Saved skins also live under
 `config/lunarviewer`. The mod has no telemetry of its own.
 
 This project is not affiliated with or endorsed by Lunar Client or Polyfrost. Lunar names and UI assets
