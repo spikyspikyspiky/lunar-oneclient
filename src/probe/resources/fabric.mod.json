@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "lunarviewer-bench-probe",
+  "name": "Lunar Cosmetics bench probe",
+  "version": "${version}",
+  "environment": "client",
+  "description": "Test-only: lets the bench harness equip synthetic Lunar cosmetics and emotes offline. Never ship.",
+  "depends": { "lunarviewer": "*" }
+}

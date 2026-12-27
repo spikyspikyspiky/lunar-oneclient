@@ -1,0 +1,43 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "lunarviewer.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AbstractArmorLayerMixin",
+    "BoxAccessor",
+    "CapeLayerMixin",
+    "ChatScreenCopyMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "ClientPlayerEntityMixin",
+    "DebugOverlayMixin",
+    "EntityRendererMixin",
+    "GameRendererAccessor",
+    "GameRendererMixin",
+    "HttpTextureAccessor",
+    "ItemInHandLayerMixin",
+    "LivingEntityMixin",
+    "LivingEntityRendererAccessor",
+    "LivingEntityRendererMixin",
+    "LobbySceneMixin",
+    "LocalClientPlayerEntityMixin",
+    "MinecraftAccessor",
+    "MinecraftMixin",
+    "NameTagBackgroundMixin",
+    "NameTagTextMixin",
+    "PlayerInfoAccessor",
+    "PlayerInventoryMixin",
+    "PlayerModelMixin",
+    "PlayerRendererMixin",
+    "PlayerTabOverlayMixin",
+    "PolygonAccessor",
+    "PylonKeyboardMixin",
+    "SurvivalInventoryScreenMixin",
+    "WorldMixin",
+    "WorldRendererMixin",
+    "WornSkullLayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
